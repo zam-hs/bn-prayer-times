@@ -22,7 +22,7 @@
 - Fix Hijri offset: shift the Gregorian date before converting so the month rolls over correctly (no "0 Muharram" or "31 Safar")
 - Fix the same in the config and options preview
 
-##1.0.6
+## 1.0.6
 - Faster and lighter: prayers.csv is read once, today/tomorrow times are calculated once per refresh (no per-sensor parsing)
 - Entities only update when the data actually changes
 - Midnight refresh is immediate and uses a single recurring local-midnight timer
@@ -36,3 +36,7 @@
 - Use entry.runtime_data and pass config_entry to the coordinator
 - Minimum Home Assistant version is now 2024.11.0 (needed by the options flow and coordinator changes)
 - Remove unused content_in_root from hacs.json and a stray images/.screenshot file
+
+## 1.0.7
+- Fix the Hijri date preview in the config/options dialog so it changes at Maghrib, like the Hijri Date sensor
+- Add the 2027 prayer schedule (prayers.csv now covers 2026–2027)
