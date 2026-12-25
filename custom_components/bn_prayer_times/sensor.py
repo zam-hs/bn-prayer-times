@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, PRAYERS
 from .coordinator import PrayerCoordinator
-from .hijri import format_hijri
+from .hijri import format_hijri_now
 
 # Entities never poll; they are updated by the coordinator.
 PARALLEL_UPDATES = 0
@@ -275,11 +275,8 @@ class HijriDateSensor(BasePrayerEntity, SensorEntity):
 
     @property
     def native_value(self):
-        now = dt_util.now()
-        g_date = now.date()
-
-        maghrib = self.coordinator.data["today"].get("Maghrib")
-        if maghrib and now >= maghrib:
-            g_date += timedelta(days=1)
-
-        return format_hijri(g_date, self.coordinator.hijri_offset)
+        return format_hijri_now(
+            dt_util.now(),
+            self.coordinator.data["today"].get("Maghrib"),
+            self.coordinator.hijri_offset,
+        )

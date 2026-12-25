@@ -44,6 +44,48 @@ def _load_schedule() -> dict[str, dict[str, str]]:
     return {}
 
 
+_SCHEDULE: dict[str, dict[str, str]] = {}
+
+
+async def async_load_schedule(hass: HomeAssistant) -> dict[str, dict[str, str]]:
+    """Return the bundled schedule; prayers.csv is only read once."""
+    global _SCHEDULE
+    if not _SCHEDULE:
+        _SCHEDULE = await hass.async_add_executor_job(_load_schedule)
+    return _SCHEDULE
+
+
+def build_times(
+    schedule: dict[str, dict[str, str]],
+    day: date,
+    tz: tzinfo | None,
+    district_minutes: int,
+) -> dict[str, datetime]:
+    """Return {prayer: aware datetime} for a day, district offset applied."""
+    row = schedule.get(day.isoformat())
+    if not row:
+        return {}
+
+    times: dict[str, datetime] = {}
+    for prayer in PRAYERS:
+        value = row.get(prayer)
+        if not value:
+            continue
+        try:
+            hour, minute = value.split(":")
+            moment = datetime.combine(
+                day, time(int(hour), int(minute)), tzinfo=tz
+            )
+        except ValueError:
+            _LOGGER.warning(
+                "Invalid %s time %r on %s in prayers.csv", prayer, value, day
+            )
+            continue
+        times[prayer] = moment + timedelta(minutes=district_minutes)
+
+    return times
+
+
 class PrayerCoordinator(DataUpdateCoordinator):
     """Reads the bundled schedule once and serves today's/tomorrow's times.
 
@@ -78,7 +120,6 @@ class PrayerCoordinator(DataUpdateCoordinator):
         self.hijri_offset: int = int(offset)
 
         self._district_minutes = DISTRICT_TIME_OFFSET.get(self.district, 0)
-        self._schedule: dict[str, dict[str, str]] | None = None
         self._unsub_midnight = None
         self._warned_for: date | None = None
 
@@ -102,19 +143,23 @@ class PrayerCoordinator(DataUpdateCoordinator):
         await self.async_refresh()
 
     async def _async_update_data(self) -> dict[str, dict[str, datetime]]:
-        if self._schedule is None:
-            # The file is read once; later refreshes only do dict lookups.
-            self._schedule = await self.hass.async_add_executor_job(
-                _load_schedule
-            )
+        # The file is read once; later refreshes only do dict lookups.
+        schedule = await async_load_schedule(self.hass)
 
         # Use the Home Assistant timezone, not the system clock's.
         now = dt_util.now()
         today = now.date()
 
         data = {
-            "today": self._times_for(today, now.tzinfo),
-            "tomorrow": self._times_for(today + timedelta(days=1), now.tzinfo),
+            "today": build_times(
+                schedule, today, now.tzinfo, self._district_minutes
+            ),
+            "tomorrow": build_times(
+                schedule,
+                today + timedelta(days=1),
+                now.tzinfo,
+                self._district_minutes,
+            ),
         }
 
         if not data["today"] and self._warned_for != today:
@@ -126,31 +171,3 @@ class PrayerCoordinator(DataUpdateCoordinator):
             )
 
         return data
-
-    def _times_for(self, day: date, tz: tzinfo | None) -> dict[str, datetime]:
-        """Return {prayer: aware datetime} for a day, district offset applied."""
-        row = self._schedule.get(day.isoformat()) if self._schedule else None
-        if not row:
-            return {}
-
-        times: dict[str, datetime] = {}
-        for prayer in PRAYERS:
-            value = row.get(prayer)
-            if not value:
-                continue
-            try:
-                hour, minute = value.split(":")
-                moment = datetime.combine(
-                    day, time(int(hour), int(minute)), tzinfo=tz
-                )
-            except ValueError:
-                _LOGGER.warning(
-                    "Invalid %s time %r on %s in prayers.csv",
-                    prayer,
-                    value,
-                    day,
-                )
-                continue
-            times[prayer] = moment + timedelta(minutes=self._district_minutes)
-
-        return times
