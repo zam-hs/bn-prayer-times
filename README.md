@@ -43,6 +43,7 @@ The schedule is bundled in `prayers.csv` and currently covers:
 | Year | Dates |
 |------|-------|
 | 2026 | 1 Jan 2026 – 31 Dec 2026 |
+| 2027 | 1 Jan 2027 – 31 Dec 2027 |
 
 After the last covered date, the prayer, Next Prayer and Hijri sensors have no data until the integration is updated to a release that includes the next year's schedule. A warning is logged when today's date is missing.
 
