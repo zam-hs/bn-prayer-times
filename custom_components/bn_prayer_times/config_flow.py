@@ -15,9 +15,11 @@ from .const import (
     DEFAULT_DISTRICT,
     DEFAULT_HIJRI_OFFSET,
     DISTRICT_OPTIONS,
+    DISTRICT_TIME_OFFSET,
     DOMAIN,
 )
-from .hijri import format_hijri
+from .coordinator import async_load_schedule, build_times
+from .hijri import format_hijri_now
 
 # Dropdown values MUST be strings for HA frontend
 HIJRI_OPTIONS = ["-3", "-2", "-1", "0", "1", "2", "3"]
@@ -48,8 +50,17 @@ def _schema(district, offset) -> vol.Schema:
     )
 
 
-def _preview(offset) -> str:
-    return format_hijri(dt_util.now().date(), int(offset))
+async def _preview(hass, district, offset) -> str:
+    """Same logic as the Hijri Date sensor: the day changes at Maghrib."""
+    now = dt_util.now()
+    schedule = await async_load_schedule(hass)
+    times = build_times(
+        schedule,
+        now.date(),
+        now.tzinfo,
+        DISTRICT_TIME_OFFSET.get(district, 0),
+    )
+    return format_hijri_now(now, times.get("Maghrib"), int(offset))
 
 
 # =====================================================
@@ -79,7 +90,9 @@ class BNPrayerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=_schema(DEFAULT_DISTRICT, DEFAULT_HIJRI_OFFSET),
             description_placeholders={
-                "today": _preview(DEFAULT_HIJRI_OFFSET)
+                "today": await _preview(
+                    self.hass, DEFAULT_DISTRICT, DEFAULT_HIJRI_OFFSET
+                )
             },
         )
 
@@ -118,5 +131,7 @@ class BNPrayerOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=_schema(district, offset),
-            description_placeholders={"today": _preview(offset)},
+            description_placeholders={
+                "today": await _preview(self.hass, district, offset)
+            },
         )

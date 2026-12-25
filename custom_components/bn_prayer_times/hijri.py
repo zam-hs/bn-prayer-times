@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 HIJRI_MONTHS = (
     "Muharram",
@@ -50,3 +50,13 @@ def format_hijri(g_date: date, offset: int = 0) -> str:
     """
     h_day, h_month, h_year = gregorian_to_hijri(g_date + timedelta(days=offset))
     return f"{h_day} {HIJRI_MONTHS[h_month - 1]} {h_year} AH"
+
+
+def format_hijri_now(
+    now: datetime, maghrib: datetime | None, offset: int = 0
+) -> str:
+    """Hijri date for 'now'; the Hijri day starts at Maghrib."""
+    g_date = now.date()
+    if maghrib and now >= maghrib:
+        g_date += timedelta(days=1)
+    return format_hijri(g_date, offset)
